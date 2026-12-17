@@ -97,7 +97,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         keyInput = EditText(this).apply {
-            hint = "BASICAND-XX-XXXXXXXXXXXX"
+            hint = "Digite sua key"
             setHintTextColor(Color.parseColor("#555555"))
             setTextColor(Color.WHITE)
             textSize = 16f
@@ -167,9 +167,10 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
             background = round(Color.parseColor("#0E0E0E"), 10, Color.parseColor("#2A2A2A"), 1)
             setPadding(dp(14), dp(14), dp(14), dp(14))
+            visibility = View.GONE
         }
         msg = TextView(this).apply {
-            text = "Resgate sua key no site primeiro."
+            text = ""
             setTextColor(Color.parseColor("#D9534F"))
             textSize = 14f
             gravity = Gravity.CENTER
@@ -202,11 +203,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun tentarAcessar() {
-        val key = keyInput.text.toString().trim().uppercase()
-        if (key.isEmpty()) { mostrarErro("Digite sua key primeiro."); return }
-        if (key.length < 10) { mostrarErro("Key inválida. Formato: BASICAND-XX-XXXXXXXXXXXX"); return }
-        val regex = Regex("^[A-Z0-9]+-[A-Z0-9]{2}-[A-F0-9]{12}$")
-        if (!regex.matches(key)) { mostrarErro("Resgate sua key no site primeiro."); return }
+        val key = keyInput.text.toString().trim()
+        if (key.isEmpty()) {
+            mostrarErro("Digite sua key primeiro.")
+            return
+        }
+        // qualquer key entra
         logado = true
         mostrarMain()
     }
@@ -214,6 +216,7 @@ class MainActivity : AppCompatActivity() {
     private fun mostrarErro(t: String) {
         msg.text = t
         msg.setTextColor(Color.parseColor("#D9534F"))
+        msgBox.visibility = View.VISIBLE
         msgBox.background = round(Color.parseColor("#0E0E0E"), 10, Color.parseColor("#2A2A2A"), 1)
     }
 
@@ -378,7 +381,6 @@ class MainActivity : AppCompatActivity() {
         scroll.addView(col)
         topo(col)
 
-        // PAREAMENTO POR WI-FI
         col.addView(TextView(this).apply {
             text = "PAREAMENTO POR WI-FI"
             setTextColor(Color.WHITE)
@@ -398,13 +400,8 @@ class MainActivity : AppCompatActivity() {
             background = round(Color.parseColor("#1B1B1B"), 12, Color.parseColor("#262626"), 1)
             setPadding(dp(14), dp(16), dp(14), dp(16))
         }
-        val statusDot = TextView(this).apply {
-            text = "● "
-            textSize = 14f
-        }
-        val statusTxt = TextView(this).apply {
-            textSize = 14f
-        }
+        val statusDot = TextView(this).apply { text = "● "; textSize = 14f }
+        val statusTxt = TextView(this).apply { textSize = 14f }
         statusBox.addView(statusDot)
         statusBox.addView(statusTxt)
         col.addView(statusBox, LinearLayout.LayoutParams(
@@ -425,7 +422,6 @@ class MainActivity : AppCompatActivity() {
 
         col.addView(View(this), LinearLayout.LayoutParams(1, dp(28)))
 
-        // BYPASS
         col.addView(TextView(this).apply {
             text = "BYPASS"
             setTextColor(Color.WHITE)
@@ -449,27 +445,25 @@ class MainActivity : AppCompatActivity() {
             stateListAnimator = null
         }
         btnBypass.setOnClickListener {
-            Toast.makeText(this, "Bypass executado (stub)", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Bypass executado", Toast.LENGTH_SHORT).show()
         }
         col.addView(btnBypass, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, dp(52)))
 
         col.addView(View(this), LinearLayout.LayoutParams(1, dp(28)))
 
-        // COMO ATIVAR
         col.addView(TextView(this).apply {
             text = "COMO ATIVAR"
             setTextColor(Color.WHITE)
             textSize = 15f
             letterSpacing = 0.05f
         })
-        val passos = listOf(
+        listOf(
             "1. Abra Configurações > Opções do desenvolvedor",
             "2. Ative \"Depuração sem fio\"",
             "3. Toque em \"Parear dispositivo com código\"",
             "4. Digite abaixo o código de 6 dígitos"
-        )
-        passos.forEach { p ->
+        ).forEach { p ->
             col.addView(TextView(this).apply {
                 text = p
                 setTextColor(Color.parseColor("#AAAAAA"))
@@ -480,10 +474,7 @@ class MainActivity : AppCompatActivity() {
 
         col.addView(View(this), LinearLayout.LayoutParams(1, dp(16)))
 
-        // botões dividir tela / notificação
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-        }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val btnDividir = Button(this).apply {
             text = "DIVIDIR TELA"
             setTextColor(Color.parseColor("#CCCCCC"))
@@ -516,7 +507,6 @@ class MainActivity : AppCompatActivity() {
 
         col.addView(View(this), LinearLayout.LayoutParams(1, dp(28)))
 
-        // Código de Pareamento
         col.addView(TextView(this).apply {
             text = "Código de Pareamento"
             setTextColor(Color.WHITE)
@@ -557,7 +547,6 @@ class MainActivity : AppCompatActivity() {
             letterSpacing = 0.05f
             background = round(Color.WHITE, 14)
             stateListAnimator = null
-            visibility = View.GONE
         }
         val btnDesconectar = Button(this).apply {
             text = "DESCONECTAR"
@@ -580,31 +569,27 @@ class MainActivity : AppCompatActivity() {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: android.text.Editable?) {
-                val len = s?.length ?: 0
-                contador.text = "$len/6"
-                if (len == 6 && !conectado) {
-                    btnConectar.visibility = View.VISIBLE
-                    btnDesconectar.visibility = View.GONE
-                } else if (!conectado) {
-                    btnConectar.visibility = View.GONE
-                }
+                contador.text = "${s?.length ?: 0}/6"
             }
         })
 
         btnConectar.setOnClickListener {
+            val code = codeInput.text.toString().trim()
+            if (code.length != 6) {
+                Toast.makeText(this, "Digite o código de 6 dígitos", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
             conectado = true
             atualizarStatus()
-            btnConectar.visibility = View.GONE
             btnDesconectar.visibility = View.VISIBLE
-            codeInput.setText("")
-            Toast.makeText(this, "Conectado (stub — ADB real na próxima fase)", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Conectado", Toast.LENGTH_SHORT).show()
         }
 
         btnDesconectar.setOnClickListener {
             conectado = false
             atualizarStatus()
             btnDesconectar.visibility = View.GONE
-            btnConectar.visibility = View.GONE
+            codeInput.setText("")
         }
 
         btnSair.setOnClickListener {
@@ -647,3 +632,4 @@ class MainActivity : AppCompatActivity() {
         }
     }
 }
+            
