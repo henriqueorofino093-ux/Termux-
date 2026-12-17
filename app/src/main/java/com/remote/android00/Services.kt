@@ -8,7 +8,11 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.graphics.*
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -33,6 +37,7 @@ private fun hPost(url: String, body: JSONObject, tok: String?): JSONObject {
         http.newCall(rq.build()).execute().use { r -> JSONObject(r.body?.string() ?: "{}") }
     } catch (e: Exception) { JSONObject().put("error", e.message ?: "erro") }
 }
+
 private fun hGet(url: String, tok: String?): JSONObject {
     return try {
         val rq = Request.Builder().url(url)
@@ -44,6 +49,7 @@ private fun hGet(url: String, tok: String?): JSONObject {
 class RedeService : Service() {
     private var rodando = true
     override fun onBind(intent: Intent?): IBinder? = null
+
     override fun onCreate() {
         super.onCreate()
         val chId = "ra00_rede"
@@ -53,7 +59,8 @@ class RedeService : Service() {
         }
         val n: Notification = if (Build.VERSION.SDK_INT >= 26)
             Notification.Builder(this, chId).setContentTitle("Remote Android 00").setContentText("Rede ativa").setSmallIcon(android.R.drawable.stat_sys_data_bluetooth).build()
-        else Notification.Builder(this).setContentTitle("Remote Android 00").setContentText("Rede ativa").setSmallIcon(android.R.drawable.stat_sys_data_bluetooth).build()
+        else
+            Notification.Builder(this).setContentTitle("Remote Android 00").setContentText("Rede ativa").setSmallIcon(android.R.drawable.stat_sys_data_bluetooth).build()
         startForeground(1, n)
         Thread {
             val p = getSharedPreferences("ra00", Context.MODE_PRIVATE)
@@ -76,6 +83,7 @@ class RedeService : Service() {
             }
         }.start()
     }
+
     override fun onDestroy() { super.onDestroy(); rodando = false }
 }
 
@@ -84,7 +92,9 @@ class OverlayService : Service() {
     private lateinit var view: FovView
     private val h = Handler(Looper.getMainLooper())
     private var rodando = true
+
     override fun onBind(intent: Intent?): IBinder? = null
+
     override fun onCreate() {
         super.onCreate()
         val chId = "ra00_ov"
@@ -94,8 +104,10 @@ class OverlayService : Service() {
         }
         val n: Notification = if (Build.VERSION.SDK_INT >= 26)
             Notification.Builder(this, chId).setContentTitle("Remote Android 00").setContentText("Overlay ativo").setSmallIcon(android.R.drawable.ic_menu_compass).build()
-        else Notification.Builder(this).setContentTitle("Remote Android 00").setContentText("Overlay ativo").setSmallIcon(android.R.drawable.ic_menu_compass).build()
+        else
+            Notification.Builder(this).setContentTitle("Remote Android 00").setContentText("Overlay ativo").setSmallIcon(android.R.drawable.ic_menu_compass).build()
         startForeground(2, n)
+
         wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         view = FovView(this)
         val lp = WindowManager.LayoutParams(
@@ -103,10 +115,12 @@ class OverlayService : Service() {
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT)
+            PixelFormat.TRANSLUCENT
+        )
         wm.addView(view, lp)
         loop()
     }
+
     private fun loop() {
         h.postDelayed({
             if (!rodando) return@postDelayed
@@ -120,15 +134,18 @@ class OverlayService : Service() {
             loop()
         }, 300)
     }
+
     override fun onDestroy() { super.onDestroy(); rodando = false; try { wm.removeView(view) } catch (e: Exception) {} }
+
     class FovView(c: Context) : View(c) {
         var mostrar = false
         var fov = 90f
         private val paint = Paint().apply { color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = 4f; isAntiAlias = true }
+        private val boxPaint = Paint().apply { color = Color.parseColor("#00FFAA"); style = Paint.Style.STROKE; strokeWidth = 4f; isAntiAlias = true }
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            if (!mostrar) return
-            canvas.drawCircle(width / 2f, height / 2f, fov, paint)
+            if (mostrar) canvas.drawCircle(width / 2f, height / 2f, fov, paint)
+            for (b in AimState.boxes) canvas.drawRect(b, boxPaint)
         }
     }
 }
@@ -136,32 +153,37 @@ class OverlayService : Service() {
 class AimbotService : AccessibilityService() {
     private val h = Handler(Looper.getMainLooper())
     private var rodando = true
-    override fun onServiceConnected() { super.onServiceConnected(); loop() }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        loop()
+    }
+
     private fun loop() {
-        h.postDelayed({
-            if (!rodando) return@postDelayed
+        var delay = 90L
+        try {
             val p = getSharedPreferences("ra00", Context.MODE_PRIVATE)
-            var aim = false
-            var puxada = "Pescoço"
-            try {
-                val o = JSONObject(p.getString("funcs", "{}") ?: "{}")
-                aim = o.optBoolean("aimbot", false)
-                puxada = o.optString("puxada", "Pescoço")
-            } catch (e: Exception) {}
-            if (aim) {
+            val o = JSONObject(p.getString("funcs", "{}") ?: "{}")
+            val aim = o.optBoolean("aimbot", false)
+            val suav = o.optInt("suavidade_aim", 0)
+            if (aim && AimState.hasTarget && System.currentTimeMillis() - AimState.lastUpdate < 400) {
                 val dm = resources.displayMetrics
                 val cx = dm.widthPixels / 2f
                 val cy = dm.heightPixels / 2f
-                val dy = if (puxada == "Cabeça") 30f else if (puxada == "Peito") 10f else 20f
+                val tx = AimState.targetX
+                val ty = AimState.targetY
+                val dur = (30 + suav).toLong()
                 val path = Path()
-                path.moveTo(cx, cy + dy)
-                path.lineTo(cx, cy - dy)
-                val g = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 40)).build()
+                path.moveTo(cx, cy)
+                path.lineTo(cx + (tx - cx) * 0.7f, cy + (ty - cy) * 0.7f)
+                val g = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, dur)).build()
                 dispatchGesture(g, null, null)
+                delay = dur + 20
             }
-            loop()
-        }, 120)
+        } catch (e: Exception) {}
+        h.postDelayed({ if (rodando) loop() }, delay)
     }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
     override fun onInterrupt() {}
     override fun onDestroy() { super.onDestroy(); rodando = false }
